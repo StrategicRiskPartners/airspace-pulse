@@ -1,0 +1,5 @@
+# SRP LADD blocklist. One aircraft registration (e.g. N123AB) or call sign per line.
+# Source: FAA "IndustryLADD" list, published the first Thursday of each month on the ADX portal
+# (https://adx.faa.gov). Access: request the SCBlockAtIndustry community via LADD@faa.gov / (202) 267-0346.
+# SCDS terms require updating within FIVE business days of each monthly publication.
+# Flights matching any entry are dropped before any aggregation, snapshot, or trend file is written.

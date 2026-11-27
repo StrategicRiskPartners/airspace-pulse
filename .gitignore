@@ -1,0 +1,5 @@
+state/
+data/
+__pycache__/
+*.log
+*.pyc

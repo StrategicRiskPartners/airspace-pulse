@@ -44,15 +44,45 @@ def ptime(s):
         return None
 
 
-def load_blocklist(path):
-    """LADD hook. File: one registration / call sign per line ('#' comments).
-    Populate from the FAA 'IndustryLADD' list (ADX portal; access via LADD@faa.gov)."""
+def normalize_id(value):
+    """Uppercase and strip dashes/spaces so C-GZZZ, CGZZZ and 'C GZZZ' are treated as the same ID."""
+    if value is None:
+        return ""
+    return "".join(ch for ch in str(value).upper() if not ch.isspace() and ch != "-")
+
+
+def _ids_from_text(text):
     s = set()
-    if os.path.exists(path):
-        for line in open(path):
-            line = line.split("#", 1)[0].strip().upper()
-            if line:
-                s.add(line)
+    for line in text.splitlines():
+        line = line.split("#", 1)[0]
+        for part in line.split(","):
+            n = normalize_id(part)
+            if n:
+                s.add(n)
+    return s
+
+
+def load_blocklist(path):
+    """Load LADD registrations and call signs.
+
+    Sources, all optional and unioned:
+      - collector/ladd_blocklist.txt (comment-only in the public repo)
+      - LADD_BLOCKLIST_FILE: path to a decrypted or private plaintext list
+      - LADD_BLOCKLIST: newline- or comma-separated IDs (small lists / tests)
+
+    The full Industry LADD list is too large for a GitHub Actions secret, so the
+    public repo keeps an AES256-encrypted copy (collector/ladd.gpg). The workflow
+    decrypts it into LADD_BLOCKLIST_FILE at runtime. Never commit plaintext.
+    """
+    s = set()
+    if path and os.path.exists(path):
+        s |= _ids_from_text(open(path, encoding="utf-8", errors="replace").read())
+    extra = os.environ.get("LADD_BLOCKLIST_FILE") or ""
+    if extra and os.path.exists(extra):
+        s |= _ids_from_text(open(extra, encoding="utf-8", errors="replace").read())
+    env = os.environ.get("LADD_BLOCKLIST") or ""
+    if env:
+        s |= _ids_from_text(env)
     return s
 
 
@@ -76,7 +106,8 @@ class Collector:
                 g = r.get("gufi")
                 if not g or g in self.blocked_gufis:
                     continue
-                ids = {str(r.get("acid", "")).upper(), str(r.get("registration", "")).upper()}
+                ids = {normalize_id(r.get("acid")), normalize_id(r.get("registration"))}
+                ids.discard("")
                 if ids & self.block:
                     self.blocked_gufis.add(g)
                     self.flights.pop(g, None)
@@ -370,7 +401,7 @@ def run(args):
             brief.build(snap, os.path.join(args.data_dir, "brief.pdf"))
         except Exception as e:
             print(f"brief skipped: {type(e).__name__}: {e}", flush=True)
-    print(f"snapshot written: airborne={agg['airborne']} hubs={len(agg['hubs'])} heat_cells={len(agg['heat'])} msgs={col.msgs}", flush=True)
+    print(f"snapshot written: airborne={agg['airborne']} hubs={len(agg['hubs'])} heat_cells={len(agg['heat'])} msgs={col.msgs} ladd={len(col.block)} blocked={len(col.blocked_gufis)}", flush=True)
 
 
 if __name__ == "__main__":

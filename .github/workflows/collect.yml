@@ -33,6 +33,20 @@ jobs:
           path: state
           key: srp-state-${{ github.run_id }}
           restore-keys: srp-state-
+      - name: Decrypt LADD blocklist
+        env:
+          LADD_PASSPHRASE: ${{ secrets.LADD_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "${LADD_PASSPHRASE:-}" ]; then
+            echo "LADD_PASSPHRASE secret is missing" >&2
+            exit 1
+          fi
+          umask 077
+          out="${RUNNER_TEMP}/ladd_blocklist.txt"
+          # Passphrase on fd 0 so it is not on the process command line. Never echo it.
+          printf '%s' "$LADD_PASSPHRASE" | gpg --batch --yes --quiet --pinentry-mode loopback             --passphrase-fd 0 --decrypt --output "$out" collector/ladd.gpg
+          echo "LADD_BLOCKLIST_FILE=$out" >> "$GITHUB_ENV"
       - name: Collect (single connection attempt, no retries)
         env:
           SWIM_SCDS_PASSWORD: ${{ secrets.SWIM_SCDS_PASSWORD }}

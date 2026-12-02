@@ -3,3 +3,7 @@ data/
 __pycache__/
 *.log
 *.pyc
+.keys/
+ladd_full*.txt
+ladd_union*.txt
+collector/ladd_blocklist.txt.bak

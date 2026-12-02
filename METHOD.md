@@ -24,5 +24,4 @@ Everything is computed from published aggregates only. No call signs, registrati
    (static list in code). R5 busiest corridor over 6 h. Descriptive, not forecasts or advice.
 7. **Brief.** `brief.pdf` (one page, US Letter) is rebuilt every run from the same snapshot with headless Chrome.
 
-Attribution: SRP analysis of FAA SWIM flight data (SFDPS). Provided as-is. Not for operational, navigational
-or safety use. Not endorsed by, affiliated with, or approved by the FAA or any other government agency.
+Attribution: Analysis by StrategicRisk Partners. Derived from licensed flight-position sources. Not for safety, law enforcement, judicial, or operational use. Provided as-is. Not endorsed by, affiliated with, or approved by the FAA or any other government agency.

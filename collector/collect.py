@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SRP near-live airspace collector.
+"""SRP airspace collector.
 
 Connects to the SCDS Flight FIXM (FDPS) queue for a short window, builds AGGREGATE-ONLY
 metrics, and writes:
@@ -377,7 +377,7 @@ def run(args):
         "schema": "srp-airspace/1",
         "generated_at": iso(t1),
         "window": {"start": iso(t0), "end": iso(t1), "seconds": round(t1 - t0)},
-        "cadence": "Updated about every 15-30 minutes",
+        "cadence": "Updated periodically; timing varies",
         "national": {"airborne": agg["airborne"], "flights_observed": agg["flights_observed"],
                      "messages": col.msgs, "msgs_per_s": round(col.msgs / max(1, t1 - t0), 1),
                      "artcc_count": len(agg["artcc"])},
@@ -388,7 +388,7 @@ def run(args):
         "method": {"heat_grid_deg": GRID, "heat_min_aircraft": MIN_BIN, "flow_min_flights": MIN_BIN, "flow_window_hours": FLOW_HOURS,
                    "privacy": "Aggregates only. No call signs, registrations or flight identifiers. LADD-listed aircraft are removed before aggregation.",
                    "disruption_index": "SRP Disruption Index (0-100): percentile of the current strain signal within the trailing 28 days of the same hub (or the nation). Strain signal = weighted blend of inbound ETA slippage share (>5 min), mean ETA slip, departure delay versus filed time, and cancellations. Published only after 7 days of history; shown as calibrating before that. Method: https://sriskpartners.com/airspace/#method"},
-        "attribution": "SRP analysis of FAA SWIM flight data (SFDPS). Not affiliated with or endorsed by the FAA.",
+        "attribution": "Analysis by StrategicRisk Partners. Derived from licensed flight-position sources. Not for safety, law enforcement, judicial, or operational use. Not affiliated with or endorsed by any government agency.",
         "ladd_blocklist_entries": len(col.block),
         "errors": col.errors,
     }

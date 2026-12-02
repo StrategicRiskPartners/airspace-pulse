@@ -61,7 +61,7 @@ def html_doc(s):
     alt_html = "".join('<li><span>%s</span><b>%d%%</b></li>' % (E(k), round(100 * alt.get(k, 0) / at)) for k in ("FL300+", "FL180-300", "10-18k ft", "<10k ft"))
     tk = "".join('<li>%s <small>%s</small></li>' % (E(t["text"]), E(t["rule"])) for t in a["takeaways"])
     sp = spark(s.get("trends", {}).get("national_airborne", []))
-    rows = [("Flights tracked", ty["flights"]), ("Airborne now", ty["airborne"]), ("Corridors shown", ty["corridors"]), ("Top-10 hub load", ty["hub_load"])]
+    rows = [("Flights tracked", ty["flights"]), ("Airborne (latest sample)", ty["airborne"]), ("Corridors shown", ty["corridors"]), ("Top-10 hub load", ty["hub_load"])]
     trows = "".join("<tr><td>%s</td><td><b>%s</b></td>%s</tr>" % (n, fmt(r["now"]), delta_cell(r)) for n, r in rows)
     busiest = s["hubs"][0] if s["hubs"] else None
     f = "file://" + os.path.join(A, "fonts")
@@ -97,13 +97,13 @@ td{{padding:3.2pt 4pt;border-bottom:1px solid #E6EBF1}}td small{{color:#5A6A80;f
 .foot .ln{{display:flex;justify-content:space-between;font:500 5.8pt 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase;margin-top:4pt}}
 </style></head><body><div class="pg">
 <div class="hdr"><img src="{mark}" alt="SRP mark"><b>StrategicRisk Partners</b><span>SRP Airspace Brief</span></div>
-<p class="kick">SRP analysis · Airspace Brief · near-live</p>
+<p class="kick">SRP analysis · Airspace Brief</p>
 <h1>Airspace Brief</h1>
-<p class="sub">Snapshot {E(ct(s["generated_at"]))} · collection window {round(s["window"]["seconds"] / 60)} min · updated about every 15–30 minutes</p>
+<p class="sub">Snapshot {E(ct(s["generated_at"]))} · collection window {round(s["window"]["seconds"] / 60)} min · updated periodically; timing varies</p>
 <div class="bar"></div>
 <div class="kpis">
 <div class="kpi"><small>Flights tracked</small><b>{fmt(nat["flights_observed"])}</b><i>in the latest window</i></div>
-<div class="kpi"><small>Airborne now</small><b>{fmt(nat["airborne"])}</b><i>with live position</i></div>
+<div class="kpi"><small>Airborne in latest sample</small><b>{fmt(nat["airborne"])}</b><i>with a reported position</i></div>
 <div class="kpi"><small>Corridors</small><b>{len(s.get("flows", []))}</b><i>≥3 flights, last 6 h</i></div>
 <div class="kpi"><small>Busiest hub</small><b>{E(short(busiest["icao"])) if busiest else "–"}</b><i>{E(busiest["city"]) if busiest else ""} · {fmt(busiest["traffic"]) if busiest else ""} in/out</i></div>
 </div>
@@ -123,7 +123,7 @@ td{{padding:3.2pt 4pt;border-bottom:1px solid #E6EBF1}}td small{{color:#5A6A80;f
 </div></div>
 <h2>What this means for supply chains</h2>
 <ul class="tk">{tk}</ul>
-<div class="foot"><b>SRP analysis of FAA SWIM flight data (SFDPS).</b> Aggregates only: no call signs, registrations or flight identifiers; corridors and cells under 3 aircraft are withheld; LADD-listed aircraft are removed before counting. Takeaways are selected by fixed published rules (rule ids shown), not written by hand or by a model. Provided as-is, without warranty of accuracy, completeness or timeliness. Not for operational, navigational or safety use, and not a substitute for official sources. Not endorsed by, affiliated with, or approved by the FAA or any other government agency. Method: sriskpartners.com/airspace/#method ({E(a["method"])}).
+<div class="foot"><b>Analysis by StrategicRisk Partners.</b> Derived from licensed flight-position sources. Not for safety, law enforcement, judicial, or operational use. Aggregates only: no call signs, registrations or flight identifiers; corridors and cells under 3 aircraft are withheld; LADD-listed aircraft are removed before counting. Takeaways are selected by fixed published rules (rule ids shown), not written by hand or by a model. Provided as-is, without warranty of accuracy, completeness or timeliness. Not a substitute for official sources. Not endorsed by, affiliated with, or approved by the FAA or any other government agency. Method: sriskpartners.com/airspace/#method ({E(a["method"])}).
 <div class="ln"><span>SRP Airspace Brief · {E(ct(s["generated_at"]))}</span><span>sriskpartners.com/airspace</span></div></div>
 </div></body></html>"""
 

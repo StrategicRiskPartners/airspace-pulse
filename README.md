@@ -1,17 +1,17 @@
 # Airspace Pulse
 
-The data feed behind [sriskpartners.com/airspace](https://www.sriskpartners.com/airspace/): a near-live,
+The data feed behind [sriskpartners.com/airspace](https://www.sriskpartners.com/airspace/): a periodically updated,
 aggregate view of US air traffic corridors, hub activity and the SRP Disruption Index.
 
-- A scheduled GitHub Actions job (about every 20 minutes) connects briefly to FAA SWIM flight data (SFDPS),
-  aggregates what it sees, and publishes `snapshot.json`, `history.json` and a one-page `brief.pdf`
+- A scheduled GitHub Actions job (GitHub may delay or skip scheduled runs, so timing varies) connects briefly to a licensed
+  flight-position source, aggregates what it sees, and publishes `snapshot.json`, `history.json` and a one-page `brief.pdf`
   to the `data` branch. The site reads those files.
 - **Aggregates only.** No call signs, registrations or flight identifiers are published. Corridors and density
   cells under 3 aircraft are withheld. Aircraft on the FAA LADD list are removed before anything is counted.
 - Method: [METHOD.md](METHOD.md) (`srp-asx-analysis/1`).
 
-SRP analysis of FAA SWIM flight data. Provided as-is, without warranty of accuracy, completeness or timeliness.
-Not for operational, navigational or safety use. Not affiliated with, endorsed by, or approved by the FAA or any
+Analysis by StrategicRisk Partners. Derived from licensed flight-position sources. Not for safety, law enforcement, judicial, or operational use. Provided as-is, without warranty of accuracy, completeness or timeliness.
+Not affiliated with, endorsed by, or approved by the FAA or any
 other government agency.
 
 Copyright © 2026 StrategicRisk Partners. All rights reserved. Patent pending.

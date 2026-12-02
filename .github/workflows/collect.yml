@@ -1,5 +1,5 @@
 name: srp-airspace-collect
-# Near-live collector: every 20 min, connect to SCDS for ~4 min, publish aggregate snapshot.
+# Collector: scheduled every 20 min (GitHub may delay or skip runs), connect to SCDS for ~4 min, publish aggregate snapshot.
 # Requires a PUBLIC repo for unlimited free Actions minutes (private repos: 2,000 min/month on GitHub Free,
 # which this schedule would exceed). Only aggregate JSON is published; secrets stay encrypted.
 on:

@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 METHOD = "srp-asx-analysis/1"
 CT = ZoneInfo("America/Chicago")
-HIST_DAYS, HIST_MAX_BYTES, HIST_MAX_RUNS = 30, 2_000_000, 30 * 80
+HIST_DAYS, HIST_MAX_BYTES, HIST_MAX_RUNS = 30, 4_000_000, 30 * 150   # fast cadence: ~144 snapshots a day
 LOOKBACK_DAYS = 28
 MIN_DAYS = 7                 # distinct days of history before any index value is published
 MIN_OBS_NATIONAL = 150       # runs with a national strain value

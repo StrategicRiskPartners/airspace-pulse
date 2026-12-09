@@ -1,20 +1,26 @@
 name: srp-airspace-collect
-# Collector: scheduled every 20 min (GitHub may delay or skip runs), connect to SCDS for ~4 min, publish aggregate snapshot.
-# Requires a PUBLIC repo for unlimited free Actions minutes (private repos: 2,000 min/month on GitHub Free,
-# which this schedule would exceed). Only aggregate JSON is published; secrets stay encrypted.
+# Collector: ONE long job (~5.5 h) keeps ONE connection to the SCDS queue and samples it in back-to-back
+# 10-minute windows. Every window is scored and appended to the capped history, so the Disruption Index gets
+# ~144 scored-capable snapshots a day instead of the ~3 a day that GitHub's throttled cron delivered. The data branch is
+# published every 20 min (two windows per commit, single orphan commit, force-pushed) and once more at the end.
+# When a job ends cleanly it starts the next one itself (workflow_dispatch); a 3-hourly cron is only a backstop.
+# The concurrency group below keeps exactly one collector alive (the SCDS queue is exclusive).
+# Cost: this repo is PUBLIC, so GitHub-hosted Actions minutes are free and unlimited. (A private repo gets 2,000 free
+# min/month; this cadence would need ~43,000, so it must stay public.) Only aggregate JSON is published.
 on:
   schedule:
-    - cron: "7,27,47 * * * *"     # off the top of the hour; GitHub may delay scheduled runs under load
+    - cron: "7 */3 * * *"       # backstop only; GitHub may delay or skip scheduled runs
   workflow_dispatch: {}
 concurrency:
-  group: srp-airspace-collect     # the SCDS queue is exclusive: never run two collectors at once
+  group: srp-airspace-collect     # never two collectors at once; a newer queued run replaces an older queued one
   cancel-in-progress: false
 permissions:
   contents: write
+  actions: write                  # lets a finished job start the next one
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,7 +34,8 @@ jobs:
             git --work-tree=data checkout origin/data -- .
           fi
       - name: Restore private cross-run state (Actions cache; not public, never committed)
-        uses: actions/cache@v4
+        id: statecache
+        uses: actions/cache/restore@v4
         with:
           path: state
           key: srp-state-${{ github.run_id }}
@@ -47,23 +54,31 @@ jobs:
           # Passphrase on fd 0 so it is not on the process command line. Never echo it.
           printf '%s' "$LADD_PASSPHRASE" | gpg --batch --yes --quiet --pinentry-mode loopback             --passphrase-fd 0 --decrypt --output "$out" collector/ladd.gpg
           echo "LADD_BLOCKLIST_FILE=$out" >> "$GITHUB_ENV"
-      - name: Collect (single connection attempt, no retries)
+      - name: Collect (single connection attempt, no retries; ~5.5 h of 10-minute windows)
+        id: collect
         env:
           SWIM_SCDS_PASSWORD: ${{ secrets.SWIM_SCDS_PASSWORD }}
           SWIM_USER: ${{ secrets.SWIM_USER }}
           SWIM_QUEUE: ${{ secrets.SWIM_QUEUE }}
           SWIM_HOST: tcps://ems1.swim.faa.gov:55443
           SWIM_VPN: FDPS
-        run: python collector/collect.py --window 240 --data-dir data --state-file state/flights_state.json
-        # also writes data/history.json (capped rolling aggregate history) and data/brief.pdf (one-page SRP Airspace Brief,
-        # rendered with the runner's preinstalled Google Chrome; a PDF failure never blocks the snapshot)
-      - name: Publish data branch (single orphan commit, keeps repo small)
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          SRP_DATA_DIR: data
         run: |
-          cd data
-          git init -q -b data
-          git config user.name "srp-airspace-bot"
-          git config user.email "srp-airspace-bot@users.noreply.github.com"
-          git add snapshot.json points.json hourly.json daily.json history.json
-          [ -f brief.pdf ] && git add brief.pdf
-          git commit -q -m "snapshot $(date -u +%FT%TZ)"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data:data
+          python collector/collect.py --window 600 --cycles 36 --max-runtime 19800 \
+            --publish-every 2 --publish-cmd "bash collector/publish.sh" \
+            --data-dir data --state-file state/flights_state.json
+        # each window also updates data/history.json (capped rolling aggregate history); data/brief.pdf (one-page SRP
+        # Airspace Brief, rendered with the runner's Google Chrome) is rebuilt at each publish. A PDF failure never blocks.
+      - name: Save private cross-run state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: srp-state-${{ github.run_id }}
+      - name: Start the next collector window-set
+        if: steps.collect.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run collect.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}"

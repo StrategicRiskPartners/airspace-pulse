@@ -23,6 +23,13 @@ Everything is computed from published aggregates only. No call signs, registrati
    R2 airborne vs. typical (<= -15% below, >= +10% above, otherwise in line), or building.
    R3 share of hub activity at the five busiest hubs. R4 major air-cargo gateways among the 15 busiest hubs
    (static list in code). R5 busiest corridor over 6 h. Descriptive, not forecasts or advice.
-7. **Brief.** `brief.pdf` (one page, US Letter) is rebuilt every run from the same snapshot with headless Chrome.
+7. **Brief.** `brief.pdf` (one page, US Letter) is rebuilt at each publish (about every 20 minutes) from the same snapshot with headless Chrome.
 
 Attribution: Analysis by StrategicRisk Partners. Derived from licensed flight-position sources. Not for safety, law enforcement, judicial, or operational use. Provided as-is. Not endorsed by, affiliated with, or approved by the FAA or any other government agency.
+
+## Collection cadence
+One long GitHub Actions job (about 5.5 hours) holds a single connection to the source queue and scores it in
+back-to-back 10-minute windows, so every window becomes a history snapshot (about 144 a day). The public data branch
+is refreshed about every 20 minutes (two windows per commit). When a job ends it starts the next one; a 3-hourly
+schedule is only a backstop. The index thresholds are unchanged (7 days of history, 150 national and 60 per-hub
+scored snapshots).

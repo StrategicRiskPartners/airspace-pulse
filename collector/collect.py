@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SRP airspace collector.
 
-Connects to the SCDS Flight FIXM (FDPS) queue for a short window, builds AGGREGATE-ONLY
+Connects to the SCDS Flight FIXM (FDPS) queue and samples it in back-to-back windows on one connection, builds AGGREGATE-ONLY
 metrics, and writes:
   <data>/snapshot.json   public snapshot for /airspace (no callsigns, registrations, GUFIs)
   <data>/points.json     rolling 7-day run points (for sparklines)
@@ -96,6 +96,7 @@ class Collector:
         self.bytes = 0
         self.errors = 0
         self.receiver = None
+        self.t_start = time.time()
 
     def ingest(self, payload):
         recs = parse_message(payload)
@@ -290,81 +291,22 @@ def update_trends(data_dir, snap):
         json.dump(obj, open(os.path.join(data_dir, name), "w"), separators=(",", ":"))
     # sparklines (last 24 h) embedded into the snapshot
     day_ago = iso(time.time() - 86400)
-    recent = [p for p in points if p["t"] >= day_ago]
+    recent, last_t = [], 0.0
+    for p in points:      # thin the 24 h sparkline to ~one point per 25 min so snapshot.json stays small at a fast cadence
+        if p["t"] >= day_ago:
+            pt = ptime(p["t"])
+            if pt - last_t >= 25 * 60 or p is points[-1]:
+                recent.append(p); last_t = pt
     snap["trends"] = {
         "national_airborne": [[p["t"], p["airborne"]] for p in recent],
         "hubs": {c: [[p["t"], p["hubs"].get(c, [None])[0]] for p in recent] for c in top_codes},
     }
 
 
-def run(args):
-    from solace.messaging.messaging_service import MessagingService
-    from solace.messaging.config.transport_security_strategy import TLS
-    from solace.messaging.config.retry_strategy import RetryStrategy
-    from solace.messaging.resources.queue import Queue
-    from solace.messaging.receiver.message_receiver import MessageHandler
-
-    cfg = {k: os.environ.get(k, v) for k, v in DEF.items()}
-    missing = [k for k in ("SWIM_USER", "SWIM_QUEUE") if not cfg[k]]
-    if missing:
-        sys.exit("missing env: " + ", ".join(missing))
-    pw = os.environ.get("SWIM_SCDS_PASSWORD")
-    if not pw:
-        sys.exit("SWIM_SCDS_PASSWORD not set")
-    airports = json.load(open(os.path.join(HERE, "airports.json")))
-    col = Collector(load_blocklist(os.path.join(HERE, "ladd_blocklist.txt")))
-
-    class H(MessageHandler):
-        def on_message(self, msg):
-            try:
-                p = msg.get_payload_as_string()
-                if p is None:
-                    b = msg.get_payload_as_bytes()
-                    p = b.decode("utf-8", "replace") if b else ""
-                col.ingest(p)
-            except Exception:
-                col.errors += 1
-            finally:
-                try:
-                    col.receiver.ack(msg)
-                except Exception:
-                    col.errors += 1
-
-    ca = args.ca_path or ("/etc/ssl/certs" if os.path.isdir("/etc/ssl/certs") else None)
-    tls = TLS.create().with_certificate_validation(True, validate_server_name=True, trust_store_file_path=ca)
-    svc = (MessagingService.builder().from_properties({
-        "solace.messaging.transport.host": cfg["SWIM_HOST"],
-        "solace.messaging.service.vpn-name": cfg["SWIM_VPN"],
-        "solace.messaging.authentication.basic.username": cfg["SWIM_USER"],
-        "solace.messaging.authentication.basic.password": pw,
-    }).with_transport_security_strategy(tls).with_connection_retry_strategy(RetryStrategy.never_retry()).build())
-    del pw
-    try:
-        svc.connect()
-    except Exception as e:
-        msg = str(e).replace(os.environ["SWIM_SCDS_PASSWORD"], "***")
-        print("CONNECT FAILED:", type(e).__name__, msg, flush=True)
-        sys.exit(2)
-    col.receiver = svc.create_persistent_message_receiver_builder().build(Queue.durable_exclusive_queue(cfg["SWIM_QUEUE"]))
-    col.receiver.start()
-    col.receiver.receive_async(H())
-    t0 = time.time()
-    print(f"connected; collecting {args.window}s", flush=True)
-    while time.time() - t0 < args.window:
-        time.sleep(min(30, args.window))
-        print(f"  t+{int(time.time()-t0)}s msgs={col.msgs} flights={len(col.flights)}", flush=True)
-    col.receiver.terminate(grace_period=5000)
-    svc.disconnect()
-    t1 = time.time()
-    state_path = args.state_file
-    try:
-        state = json.load(open(state_path))
-    except Exception:
-        state = {}
-    state = col.merge_state(state, t1)
-    os.makedirs(os.path.dirname(os.path.abspath(state_path)), exist_ok=True)
-    json.dump(state, open(state_path, "w"), separators=(",", ":"))
-    agg = col.aggregate(t0, t1, airports, args.window)
+def build_snapshot(col, airports, state, t0, t1, args):
+    """Aggregate one sampling window (a Collector) into the public snapshot dict. Aggregates only."""
+    window_s = max(1, round(t1 - t0))
+    agg = col.aggregate(t0, t1, airports, window_s)
     # Corridors: unique flights per origin->destination pair over a rolling window (private state),
     # published only where >= MIN_BIN flights. Aggregate volume, never individual paths.
     od = collections.Counter()
@@ -373,7 +315,7 @@ def run(args):
                 and v["o"] in airports and v["d"] in airports:
             od[(v["o"], v["d"])] += 1
     agg["flows"] = [[o, d, n] for (o, d), n in od.most_common(240) if n >= MIN_BIN]
-    snap = {
+    return {
         "schema": "srp-airspace/1",
         "generated_at": iso(t1),
         "window": {"start": iso(t0), "end": iso(t1), "seconds": round(t1 - t0)},
@@ -392,16 +334,147 @@ def run(args):
         "ladd_blocklist_entries": len(col.block),
         "errors": col.errors,
     }
+
+
+def finish_cycle(col, airports, t0, t1, args, with_brief):
+    """Merge private cross-run state, score the window, append history/trends, write the data files."""
+    state_path = args.state_file
+    try:
+        state = json.load(open(state_path))
+    except Exception:
+        state = {}
+    state = col.merge_state(state, t1)
+    os.makedirs(os.path.dirname(os.path.abspath(state_path)), exist_ok=True)
+    json.dump(state, open(state_path, "w"), separators=(",", ":"))
+    snap = build_snapshot(col, airports, state, t0, t1, args)
     os.makedirs(args.data_dir, exist_ok=True)
     analysis.apply(snap, args.data_dir)          # strain signals, capped history.json, index, today-vs-typical, takeaways
     update_trends(args.data_dir, snap)
     json.dump(snap, open(os.path.join(args.data_dir, "snapshot.json"), "w"), separators=(",", ":"), allow_nan=False)
-    if not args.no_brief:
+    if with_brief and not args.no_brief:
         try:   # one-page SRP Airspace Brief PDF (headless Chrome); a failure never blocks the snapshot
             brief.build(snap, os.path.join(args.data_dir, "brief.pdf"))
         except Exception as e:
             print(f"brief skipped: {type(e).__name__}: {e}", flush=True)
-    print(f"snapshot written: airborne={agg['airborne']} hubs={len(agg['hubs'])} heat_cells={len(agg['heat'])} msgs={col.msgs} ladd={len(col.block)} blocked={len(col.blocked_gufis)}", flush=True)
+    ni = (snap.get("analysis", {}).get("index", {}) or {}).get("national", {}) or {}
+    print(f"snapshot written: airborne={snap['national']['airborne']} hubs={len(snap['hubs'])} heat_cells={len(snap['heat'])} "
+          f"msgs={col.msgs} ladd={len(col.block)} blocked={len(col.blocked_gufis)} window={snap['window']['seconds']}s "
+          f"index_status={ni.get('status')} scored={ni.get('obs_have')}/{ni.get('obs_needed')}", flush=True)
+    return snap
+
+
+def publish(args):
+    """Optional publish hook (the workflow supplies a script that pushes the data branch). Never fatal."""
+    if not args.publish_cmd:
+        return
+    import subprocess
+    try:
+        r = subprocess.run(args.publish_cmd, shell=True, timeout=300)
+        print(f"publish exit={r.returncode}", flush=True)
+    except Exception as e:
+        print(f"publish failed: {type(e).__name__}", flush=True)
+
+
+def run(args):
+    from solace.messaging.messaging_service import MessagingService
+    from solace.messaging.config.transport_security_strategy import TLS
+    from solace.messaging.config.retry_strategy import RetryStrategy
+    from solace.messaging.resources.queue import Queue
+    from solace.messaging.receiver.message_receiver import MessageHandler
+
+    cfg = {k: os.environ.get(k, v) for k, v in DEF.items()}
+    missing = [k for k in ("SWIM_USER", "SWIM_QUEUE") if not cfg[k]]
+    if missing:
+        sys.exit("missing env: " + ", ".join(missing))
+    pw = os.environ.get("SWIM_SCDS_PASSWORD")
+    if not pw:
+        sys.exit("SWIM_SCDS_PASSWORD not set")
+    airports = json.load(open(os.path.join(HERE, "airports.json")))
+    block = load_blocklist(os.path.join(HERE, "ladd_blocklist.txt"))
+    ctx = {"col": Collector(block), "recv": None}
+
+    class H(MessageHandler):
+        def on_message(self, msg):
+            col = ctx["col"]     # the current sampling window; swapped atomically between cycles
+            try:
+                p = msg.get_payload_as_string()
+                if p is None:
+                    b = msg.get_payload_as_bytes()
+                    p = b.decode("utf-8", "replace") if b else ""
+                col.ingest(p)
+            except Exception:
+                col.errors += 1
+            finally:
+                try:
+                    ctx["recv"].ack(msg)
+                except Exception:
+                    col.errors += 1
+
+    ca = args.ca_path or ("/etc/ssl/certs" if os.path.isdir("/etc/ssl/certs") else None)
+    tls = TLS.create().with_certificate_validation(True, validate_server_name=True, trust_store_file_path=ca)
+    svc = (MessagingService.builder().from_properties({
+        "solace.messaging.transport.host": cfg["SWIM_HOST"],
+        "solace.messaging.service.vpn-name": cfg["SWIM_VPN"],
+        "solace.messaging.authentication.basic.username": cfg["SWIM_USER"],
+        "solace.messaging.authentication.basic.password": pw,
+    }).with_transport_security_strategy(tls).with_connection_retry_strategy(RetryStrategy.never_retry()).build())
+    del pw
+    try:
+        svc.connect()
+    except Exception as e:
+        msg = str(e).replace(os.environ["SWIM_SCDS_PASSWORD"], "***")
+        print("CONNECT FAILED:", type(e).__name__, msg, flush=True)
+        sys.exit(2)
+    recv = svc.create_persistent_message_receiver_builder().build(Queue.durable_exclusive_queue(cfg["SWIM_QUEUE"]))
+    ctx["recv"] = recv
+    ctx["col"].receiver = recv
+    recv.start()
+    ctx["col"].t_start = time.time()
+    recv.receive_async(H())
+    # ONE connection for the whole job. Each cycle is a back-to-back sampling window of --window seconds:
+    # the window is closed, a fresh one opens immediately (no gap, nothing is dropped), and the closed one is scored.
+    cycles = max(1, args.cycles)
+    deadline = time.time() + args.max_runtime if args.max_runtime else None
+    fails = 0
+    print(f"connected; {cycles} cycle(s) x {args.window}s, publish every {args.publish_every} cycle(s)", flush=True)
+    for i in range(1, cycles + 1):
+        t0 = ctx["col"].t_start
+        while time.time() - t0 < args.window:
+            time.sleep(min(30, max(1, args.window - (time.time() - t0))))
+            c = ctx["col"]
+            print(f"  cycle {i} t+{int(time.time()-t0)}s msgs={c.msgs} flights={len(c.flights)}", flush=True)
+        t1 = time.time()
+        done = ctx["col"]
+        last = i == cycles or (deadline is not None and t1 + args.window > deadline)
+        if not last:
+            nxt = Collector(block)
+            nxt.receiver = recv
+            nxt.t_start = t1
+            ctx["col"] = nxt                        # new window opens before the closed one is scored
+        else:
+            try:
+                recv.terminate(grace_period=5000)
+                svc.disconnect()
+            except Exception:
+                pass
+        do_pub = bool(args.publish_cmd) and (last or i % max(1, args.publish_every) == 0)
+        try:
+            finish_cycle(done, airports, t0, t1, args, with_brief=do_pub)
+            fails = 0
+        except Exception as e:
+            fails += 1
+            print(f"cycle {i} failed: {type(e).__name__}: {e}", flush=True)
+            if fails >= 3:
+                try:
+                    recv.terminate(grace_period=5000); svc.disconnect()
+                except Exception:
+                    pass
+                sys.exit(3)
+        else:
+            if do_pub:
+                publish(args)
+        if last:
+            break
 
 
 if __name__ == "__main__":
@@ -412,4 +485,8 @@ if __name__ == "__main__":
     ap.add_argument("--state-file", default=os.environ.get("SRP_STATE_FILE", os.path.join(HERE, "..", "state", "flights_state.json")),
                     help="PRIVATE cross-run state; never commit or publish")
     ap.add_argument("--no-brief", action="store_true", help="skip the PDF brief")
+    ap.add_argument("--cycles", type=int, default=1, help="back-to-back sampling windows on ONE connection (default 1 = legacy single window)")
+    ap.add_argument("--max-runtime", type=int, default=0, help="stop opening new windows after this many seconds (0 = no limit)")
+    ap.add_argument("--publish-every", type=int, default=1, help="run --publish-cmd every N cycles (and after the last)")
+    ap.add_argument("--publish-cmd", default=os.environ.get("SRP_PUBLISH_CMD", ""), help="shell command that publishes the data dir")
     run(ap.parse_args())

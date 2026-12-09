@@ -19,6 +19,9 @@ import os, re, json, gzip, zlib, time, hashlib, threading, collections, datetime
 UTC = dt.timezone.utc
 STATE_VERSION = 1
 FLIGHT_CONTROL_PUBLISH = False      # flip only after the live census confirms flight-control message types
+# Live check 2026-12-09 (4 min): flight bodies carried trackInformation, FlightSectors, FlightTimes, FlightModify,
+# flightPlan*, departure/arrivalInformation, FlightScheduleActivate, FlightRoute, FlightCreate, oceanicReport; no
+# *Control* type was seen yet, so controlled-flight counts stay unpublished.
 STALE_REFRESH_S = 50 * 60           # structured TMIs are refreshed about every 15 min; drop ones not refreshed in 50 min
 WARMUP_S = 20 * 60                  # first 20 min after connect with no carried-over state: "warming_up"
 QUIET_S = 45 * 60                   # connected but no flow message for 45 min: treat the feed as not live

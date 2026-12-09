@@ -8,6 +8,8 @@ metrics, and writes:
   <data>/daily.json      per-day rollups (kept indefinitely; feeds monthly insights/PDFs)
   <data>/hourly.json     per-hour rollups, rolling 45 days
 Secrets come only from env: SWIM_SCDS_PASSWORD (+ optional SWIM_HOST/SWIM_VPN/SWIM_USER/SWIM_QUEUE).
+Optional second feed (traffic-flow programs, see flow.py): SWIM_TFMS_PASSWORD + SWIM_TFMS_USER + SWIM_TFMS_QUEUE.
+If it is missing or fails, collection continues and snapshot.flow_programs reports the feed status honestly.
 Never logs the password. One connection attempt per run, no retries (avoid account lockout).
 """
 import os, sys, json, hashlib, time, math, argparse, threading, statistics, collections, datetime as dt
@@ -17,6 +19,12 @@ sys.path.insert(0, HERE)
 from fixm_parse import parse_message  # noqa: E402
 import analysis  # noqa: E402
 import brief  # noqa: E402
+try:      # optional traffic-flow layer; a problem here must never stop the main collector
+    import flow  # noqa: E402
+except Exception as _e:  # pragma: no cover
+    flow = None
+    print(f"flow layer disabled: {type(_e).__name__}", flush=True)
+FLOW = {"state": None, "stop": lambda: None}
 
 DEF = {
     "SWIM_HOST": "tcps://ems1.swim.faa.gov:55443",
@@ -315,7 +323,7 @@ def build_snapshot(col, airports, state, t0, t1, args):
                 and v["o"] in airports and v["d"] in airports:
             od[(v["o"], v["d"])] += 1
     agg["flows"] = [[o, d, n] for (o, d), n in od.most_common(240) if n >= MIN_BIN]
-    return {
+    snap = {
         "schema": "srp-airspace/1",
         "generated_at": iso(t1),
         "window": {"start": iso(t0), "end": iso(t1), "seconds": round(t1 - t0)},
@@ -334,6 +342,24 @@ def build_snapshot(col, airports, state, t0, t1, args):
         "ladd_blocklist_entries": len(col.block),
         "errors": col.errors,
     }
+    snap["flow_programs"] = flow_section(t1, airports)
+    return snap
+
+
+def flow_section(t1, airports):
+    """Traffic-flow programs per hub (aggregate). Isolated: any failure yields an honest 'unavailable' section."""
+    if flow is None:
+        return {"schema": "srp-flow/1", "status": "unavailable", "hubs": {}, "airspace": [], "national": None}
+    try:
+        fs = FLOW["state"]
+        ctrl, census, dropped = fs.take_window() if fs else ({}, {}, 0)
+        if census:
+            top = ", ".join(f"{k}={v}" for k, v in sorted(census.items(), key=lambda kv: -kv[1])[:12])
+            print(f"  tfms window: {top} ladd_dropped={dropped} errors={fs.errors}", flush=True)
+        return flow.section(fs, t1, airports, ctrl)
+    except Exception as e:
+        print(f"flow section failed: {type(e).__name__}", flush=True)
+        return {"schema": "srp-flow/1", "status": "unavailable", "hubs": {}, "airspace": [], "national": None}
 
 
 def finish_cycle(col, airports, t0, t1, args, with_brief):
@@ -350,6 +376,13 @@ def finish_cycle(col, airports, t0, t1, args, with_brief):
     os.makedirs(args.data_dir, exist_ok=True)
     analysis.apply(snap, args.data_dir)          # strain signals, capped history.json, index, today-vs-typical, takeaways
     update_trends(args.data_dir, snap)
+    if flow is not None:
+        try:   # declared-disruption component: its OWN history file and gates (never touches history.json)
+            flow.update_history(args.data_dir, snap)
+            if FLOW["state"] is not None and FLOW["state"].status != "not_configured":
+                FLOW["state"].save(args.flow_state_file)
+        except Exception as e:
+            print(f"flow history skipped: {type(e).__name__}", flush=True)
     json.dump(snap, open(os.path.join(args.data_dir, "snapshot.json"), "w"), separators=(",", ":"), allow_nan=False)
     if with_brief and not args.no_brief:
         try:   # one-page SRP Airspace Brief PDF (headless Chrome); a failure never blocks the snapshot
@@ -431,6 +464,14 @@ def run(args):
     recv.start()
     ctx["col"].t_start = time.time()
     recv.receive_async(H())
+    if flow is not None:      # optional TFMS feed on its own single connection (never retried, never fatal)
+        try:
+            fs = flow.FlowState(block)
+            fs.load(args.flow_state_file)
+            FLOW["state"] = fs
+            FLOW["stop"] = flow.start(fs, ca_path=args.ca_path, log=lambda m: print(m, flush=True))
+        except Exception as e:
+            print(f"tfms: start skipped: {type(e).__name__}", flush=True)
     # ONE connection for the whole job. Each cycle is a back-to-back sampling window of --window seconds:
     # the window is closed, a fresh one opens immediately (no gap, nothing is dropped), and the closed one is scored.
     cycles = max(1, args.cycles)
@@ -453,6 +494,10 @@ def run(args):
             ctx["col"] = nxt                        # new window opens before the closed one is scored
         else:
             try:
+                FLOW["stop"]()
+            except Exception:
+                pass
+            try:
                 recv.terminate(grace_period=5000)
                 svc.disconnect()
             except Exception:
@@ -466,6 +511,7 @@ def run(args):
             print(f"cycle {i} failed: {type(e).__name__}: {e}", flush=True)
             if fails >= 3:
                 try:
+                    FLOW["stop"]()
                     recv.terminate(grace_period=5000); svc.disconnect()
                 except Exception:
                     pass
@@ -484,6 +530,8 @@ if __name__ == "__main__":
     ap.add_argument("--ca-path", default=None)
     ap.add_argument("--state-file", default=os.environ.get("SRP_STATE_FILE", os.path.join(HERE, "..", "state", "flights_state.json")),
                     help="PRIVATE cross-run state; never commit or publish")
+    ap.add_argument("--flow-state-file", default=os.environ.get("SRP_FLOW_STATE_FILE", os.path.join(HERE, "..", "state", "flow_state.json")),
+                    help="PRIVATE cross-run traffic-flow program state (aggregate; Actions cache only)")
     ap.add_argument("--no-brief", action="store_true", help="skip the PDF brief")
     ap.add_argument("--cycles", type=int, default=1, help="back-to-back sampling windows on ONE connection (default 1 = legacy single window)")
     ap.add_argument("--max-runtime", type=int, default=0, help="stop opening new windows after this many seconds (0 = no limit)")

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TEST FIXTURE ONLY (offline tests). Built from the documented TFMData R14 gsAdvisory example; not live data. -->
+<ds:tfmDataService xmlns:ds="urn:us:gov:dot:faa:atm:tfm:tfmdataservice" xmlns:fce="urn:us:gov:dot:faa:atm:tfm:ficommondatatypes" xmlns:fcm="urn:us:gov:dot:faa:atm:tfm:ficommonmessages" xmlns:fi="urn:us:gov:dot:faa:atm:tfm:flowinformation" xmlns:nxce="urn:us:gov:dot:faa:atm:tfm:tfmdatacoreelements">
+<ds:fiOutput>
+<fi:fiMessage destinationCodes="ALL" msgType="GS" refresh="RFRS" sensitivity="A" sourceFacility="TFMS" sourceTimeStamp="2016-08-24T19:15:58Z">
+<fi:gsAdvisory>
+<fcm:advisoryTypeName>CDM GROUND STOP</fcm:advisoryTypeName>
+<fcm:updateTime>2016-08-24T19:15:58Z</fcm:updateTime>
+<fcm:tmiStatus>ACTUAL</fcm:tmiStatus>
+<fcm:currentDelays><fce:totalDelay>0</fce:totalDelay><fce:maxDelay>0</fce:maxDelay><fce:avgDelay>0.0</fce:avgDelay></fcm:currentDelays>
+<fcm:anticipatedDelays><fce:totalDelay>120</fce:totalDelay><fce:maxDelay>52</fce:maxDelay><fce:avgDelay>40.0</fce:avgDelay></fcm:anticipatedDelays>
+<fcm:airportId>ORD</fcm:airportId>
+<fcm:center>ZAU</fcm:center>
+<fcm:pgmExpTime>2016-08-24T22:00:00Z</fcm:pgmExpTime>
+<fcm:elementType>APT</fcm:elementType>
+<fcm:adlTime>2016-08-24T19:13:21Z</fcm:adlTime>
+<fcm:groundStopPeriod><fce:startTime>2016-08-24T19:15:00Z</fce:startTime><fce:endTime>2016-08-24T22:00:00Z</fce:endTime></fcm:groundStopPeriod>
+<fcm:flightinclusionsList><fce:flightInfo><fce:flightId>TST901</fce:flightId><fce:carrier>TST</fce:carrier></fce:flightInfo></fcm:flightinclusionsList>
+<fcm:impactingCondition>EQUIPMENT / OUTAGE</fcm:impactingCondition>
+<fcm:advisoryValidPeriod><fce:startTime>2016-08-24T19:15:58Z</fce:startTime><fce:endTime>2016-08-24T22:00:00Z</fce:endTime></fcm:advisoryValidPeriod>
+</fi:gsAdvisory>
+</fi:fiMessage>
+</ds:fiOutput>
+</ds:tfmDataService>

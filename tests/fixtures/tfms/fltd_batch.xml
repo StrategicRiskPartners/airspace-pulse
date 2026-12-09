@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TEST FIXTURE ONLY (offline tests). Synthetic call signs (TST/LDD prefixes) in the documented fltdMessage layout. -->
+<ds:tfmDataService xmlns:ds="urn:us:gov:dot:faa:atm:tfm:tfmdataservice" xmlns:fdm="urn:us:gov:dot:faa:atm:tfm:flightdata" xmlns:nxcm="urn:us:gov:dot:faa:atm:tfm:tfmdatacoremessage">
+<ds:fltdOutput>
+<fdm:fltdMessage acid="TST101" airline="TST" arrArpt="KORD" depArpt="KDFW" flightRef="900001" msgType="FlightControl" sensitivity="A" sourceFacility="TFMS" sourceTimeStamp="2016-08-24T19:16:00Z"><fdm:ncsmFlightControl/></fdm:fltdMessage>
+<fdm:fltdMessage acid="TST102" airline="TST" arrArpt="KORD" depArpt="KATL" flightRef="900002" msgType="FlightControl" sensitivity="A" sourceFacility="TFMS" sourceTimeStamp="2016-08-24T19:16:00Z"><fdm:ncsmFlightControl/></fdm:fltdMessage>
+<fdm:fltdMessage acid="TST103" airline="TST" arrArpt="KORD" depArpt="KDEN" flightRef="900003" msgType="FlightControl" sensitivity="A" sourceFacility="TFMS" sourceTimeStamp="2016-08-24T19:16:00Z"><fdm:ncsmFlightControl/></fdm:fltdMessage>
+<fdm:fltdMessage acid="LDD777" airline="" arrArpt="KORD" depArpt="KTEB" flightRef="900004" msgType="FlightControl" sensitivity="A" sourceFacility="TFMS" sourceTimeStamp="2016-08-24T19:16:00Z"><fdm:ncsmFlightControl/></fdm:fltdMessage>
+<fdm:fltdMessage acid="TST104" airline="TST" arrArpt="KMSP" depArpt="KLAX" flightRef="900005" msgType="trackInformation" sensitivity="A" sourceFacility="KMSP" sourceTimeStamp="2016-08-24T19:16:00Z"><fdm:trackInformation/></fdm:fltdMessage>
+</ds:fltdOutput>
+</ds:tfmDataService>

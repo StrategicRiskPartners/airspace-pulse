@@ -10,6 +10,7 @@ git config user.name "srp-airspace-bot"
 git config user.email "srp-airspace-bot@users.noreply.github.com"
 git add snapshot.json points.json hourly.json daily.json history.json
 [ -f brief.pdf ] && git add brief.pdf
+[ -f flow_history.json ] && git add flow_history.json
 git commit -q -m "snapshot $(date -u +%FT%TZ)"
 auth="$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
 git -c "http.extraheader=AUTHORIZATION: basic ${auth}" push -q -f "https://github.com/${GITHUB_REPOSITORY}.git" data:data

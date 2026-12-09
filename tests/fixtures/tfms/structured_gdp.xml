@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TEST FIXTURE ONLY (offline tests). Built from the documented TFMData R14 gdpAdvisory example; not live data. -->
+<ds:tfmDataService xmlns:ds="urn:us:gov:dot:faa:atm:tfm:tfmdataservice" xmlns:fce="urn:us:gov:dot:faa:atm:tfm:ficommondatatypes" xmlns:fcm="urn:us:gov:dot:faa:atm:tfm:ficommonmessages" xmlns:fi="urn:us:gov:dot:faa:atm:tfm:flowinformation">
+<ds:fiOutput>
+<fi:fiMessage destinationCodes="ALL" msgType="GDP" refresh="RFRS" sensitivity="A" sourceFacility="TFMS" sourceTimeStamp="2019-08-08T11:27:10Z">
+<fi:gdpAdvisory>
+<fcm:updateTime>2019-08-08T11:27:10Z</fcm:updateTime>
+<fcm:tmiStatus>ACTUAL</fcm:tmiStatus>
+<fcm:airportId>DAY</fcm:airportId>
+<fcm:center>ZID</fcm:center>
+<fcm:pgmExpTime>2019-08-08T13:59:00Z</fcm:pgmExpTime>
+<fcm:elementType>APT</fcm:elementType>
+<fcm:adlTime>2019-08-08T11:22:41Z</fcm:adlTime>
+<fcm:delayAssignmentMode>UDP</fcm:delayAssignmentMode>
+<fcm:arrivalsEstimatedFor><fce:startTime>2019-08-08T12:00:00Z</fce:startTime><fce:endTime>2019-08-08T13:59:00Z</fce:endTime></fcm:arrivalsEstimatedFor>
+<fcm:cumulativeProgramPeriod><fce:startTime>2019-08-08T12:00:00Z</fce:startTime><fce:endTime>2019-08-08T13:59:00Z</fce:endTime></fcm:cumulativeProgramPeriod>
+<fcm:programRateList><fce:programRate>64</fce:programRate></fcm:programRateList>
+<fcm:delayLimit>180</fcm:delayLimit>
+<fcm:maxDelay>16</fcm:maxDelay>
+<fcm:avgDelay>8.0</fcm:avgDelay>
+<fcm:impactingCondition>OTHER</fcm:impactingCondition>
+<fcm:advisoryValidPeriod><fce:startTime>2019-08-08T12:00:00Z</fce:startTime><fce:endTime>2019-08-08T13:59:00Z</fce:endTime></fcm:advisoryValidPeriod>
+</fi:gdpAdvisory>
+</fi:fiMessage>
+</ds:fiOutput>
+</ds:tfmDataService>

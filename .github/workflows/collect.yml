@@ -62,13 +62,20 @@ jobs:
           SWIM_QUEUE: ${{ secrets.SWIM_QUEUE }}
           SWIM_HOST: tcps://ems1.swim.faa.gov:55443
           SWIM_VPN: FDPS
+          # Optional second feed: traffic-flow programs (TFMS). Missing secrets = layer reports "not_configured";
+          # a failed connect = "unavailable". Neither stops the main collector. One attempt per job, no retries.
+          SWIM_TFMS_PASSWORD: ${{ secrets.SWIM_TFMS_PASSWORD }}
+          SWIM_TFMS_USER: ${{ secrets.SWIM_TFMS_USER }}
+          SWIM_TFMS_QUEUE: ${{ secrets.SWIM_TFMS_QUEUE }}
+          SWIM_TFMS_HOST: tcps://ems2.swim.faa.gov:55443
+          SWIM_TFMS_VPN: TFMS
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           SRP_DATA_DIR: data
         run: |
           python collector/collect.py --window 600 --cycles 36 --max-runtime 19800 \
             --publish-every 2 --publish-cmd "bash collector/publish.sh" \
-            --data-dir data --state-file state/flights_state.json
+            --data-dir data --state-file state/flights_state.json --flow-state-file state/flow_state.json
         # each window also updates data/history.json (capped rolling aggregate history); data/brief.pdf (one-page SRP
         # Airspace Brief, rendered with the runner's Google Chrome) is rebuilt at each publish. A PDF failure never blocks.
       - name: Save private cross-run state

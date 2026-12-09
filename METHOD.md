@@ -33,3 +33,27 @@ back-to-back 10-minute windows, so every window becomes a history snapshot (abou
 is refreshed about every 20 minutes (two windows per commit). When a job ends it starts the next one; a 3-hourly
 schedule is only a backstop. The index thresholds are unchanged (7 days of history, 150 national and 60 per-hub
 scored snapshots).
+
+## Declared traffic-flow programs (srp-flow/1, experimental)
+A second, optional connection reads declared traffic management programs: ground stops, ground delay programs,
+airspace flow programs, CTOPs, reroutes and airport delay advisories. The collector keeps only per-hub program state
+(type, start and end, cause category, and the program's own average and maximum delay figures) and publishes it in
+`snapshot.json` as `flow_programs`: active programs per hub plus national counts. Advisory free text, call signs, flight
+references and any flight-level record are never stored or published. Flight-level messages are reduced in memory to
+per-hub counts after LADD suppression, and those counts stay unpublished until verified.
+
+Status is reported honestly: `live` (feed connected and current), `warming_up` (first minutes after a cold start),
+`quiet` (connected but nothing arriving), `unavailable` (connection failed) or `not_configured`. The map shows
+"No active programs" only when the status is `live` and the list is empty.
+
+### Declared-disruption component (accumulating, not yet in the index)
+Each live snapshot records a per-hub declared signal (ground stop 100; ground delay program 50 + half the average
+program delay in minutes, capped at 95; CTOP 50; airport delay advisory 30; otherwise 0) in its own capped file,
+`flow_history.json`. It has its own gates (7 days and 150 live snapshots nationally, 60 per hub) and does **not** touch
+`history.json`, the index gates or the published SRP Disruption Index.
+
+Planned blend, once calibrated and announced (new method version srp-asx-analysis/2):
+`strain = 0.80 x observed strain + 0.20 x declared signal` per hub, then the same 28-day percentile ranking. The blend is
+switched on only after (1) the declared history passes its own gates, (2) a back-test over at least 14 days shows the
+blended ranking agrees with the observed one on calm days and leads it when programs are declared, and (3) the change
+is noted on the method page. Until then the declared signal is published only as context.

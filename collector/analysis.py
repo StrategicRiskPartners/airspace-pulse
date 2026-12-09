@@ -6,7 +6,9 @@ No identifiers enter or leave this module.
   history.json   compact rolling history of every snapshot (capped: 30 days and 2 MB)
   index          SRP Disruption Index per hub and nationally = percentile of today's strain signal
                  within the trailing 28 days of that hub's (or the nation's) own history.
-                 Shown only after MIN_DAYS distinct days and enough observations ("calibrating" before).
+                 Shown only after MIN_DAYS distinct days of history AND enough scored snapshots. The two gates are
+                 reported separately: "calibrating" = history shorter than MIN_DAYS; "insufficient_signal" = history is
+                 long enough but too few snapshots carried delay signal.
   typical        today vs typical: current value vs the median of the same Central-time hour (+/-1 h)
                  on prior days. Shown only after MIN_BASE_DAYS prior days ("building" before).
   takeaways      short supply-chain lines chosen by fixed rules (rule ids published), never free text.
@@ -101,14 +103,23 @@ def band(v):
             return name
 
 
-def index_for(value, obs, min_obs):
-    """obs: list of (iso time, strain) in the lookback, including the current run."""
-    days = sorted({ptime(t).astimezone(CT).date() for t, _ in obs})
-    status = {"days_have": len(days), "days_needed": MIN_DAYS, "obs_have": len(obs), "obs_needed": min_obs}
-    if len(days) < MIN_DAYS or len(obs) < min_obs:
+def index_for(value, obs, min_obs, days_any):
+    """obs: list of (iso time, strain) in the lookback, including the current run; days_any: distinct Central-time
+    days that have any snapshot in the lookback (history coverage).
+
+    Two independent gates, reported separately so the page can say which one is missing:
+      history  days_any >= MIN_DAYS                  -> else status "calibrating" (history is genuinely short)
+      signal   len(obs) >= min_obs scored snapshots  -> else status "insufficient_signal"
+    Before this fix days_have silently mixed the two (days with a scored snapshot, then overwritten with days
+    with any snapshot) and the page capped it at "7 of 7", so a gate that was already met kept saying "calibrating"."""
+    scored_days = len({ptime(t).astimezone(CT).date() for t, _ in obs})
+    status = {"days_have": days_any, "days_needed": MIN_DAYS, "obs_have": len(obs), "obs_needed": min_obs, "scored_days": scored_days}
+    if days_any < MIN_DAYS:
         return dict(status, status="calibrating", value=None)
+    if len(obs) < min_obs:
+        return dict(status, status="insufficient_signal", value=None)
     if value is None:
-        return dict(status, status="no_signal", value=None)   # calibrated, but too little signal this run
+        return dict(status, status="no_signal", value=None)   # gates met, but too little signal this run
     v = percentile(value, [s for _, s in obs])
     return dict(status, status="live", value=v, band=band(v))
 
@@ -151,8 +162,10 @@ def takeaways(snap, a):
         out.append({"rule": "R1-" + nat["band"].lower(), "text": txt})
     elif nat["status"] == "no_signal":
         out.append({"rule": "R1-nosignal", "text": "Too few hubs reported delay signals in this window to score national strain; no judgment is made for this snapshot."})
+    elif nat["status"] == "insufficient_signal":
+        out.append({"rule": "R1-pending", "text": "The SRP Disruption Index is not published yet. History is long enough (%d days), but only %d of the %d snapshots it needs have carried delay signal. No strain judgment is made until they do." % (nat["days_have"], nat["obs_have"], nat["obs_needed"])})
     else:
-        out.append({"rule": "R1-calibrating", "text": "The SRP Disruption Index is calibrating (day %d of %d). No strain judgment is made until the baseline exists." % (min(nat["days_have"], MIN_DAYS), MIN_DAYS)})
+        out.append({"rule": "R1-calibrating", "text": "The SRP Disruption Index is still building its history (%d of %d days). No strain judgment is made until the baseline exists." % (nat["days_have"], MIN_DAYS)})
     air = a["typical"]["airborne"]
     if air["status"] == "live" and air["delta_pct"] is not None:
         d = air["delta_pct"]
@@ -193,13 +206,11 @@ def apply(snap, data_dir):
     recent = [r for r in runs if r["t"] >= lb]
     nat_obs = [(r["t"], r["n"]) for r in recent if r.get("n") is not None]
     days_any = sorted({ptime(r["t"]).astimezone(CT).date() for r in recent})
-    national = index_for(snap["_national_strain"], nat_obs, MIN_OBS_NATIONAL)
-    national["days_have"] = max(national["days_have"], len(days_any))
+    national = index_for(snap["_national_strain"], nat_obs, MIN_OBS_NATIONAL, len(days_any))
     hub_idx = {}
     for h in snap["hubs"]:
         obs = [(r["t"], r["h"][h["icao"]][1]) for r in recent if h["icao"] in r.get("h", {}) and r["h"][h["icao"]][1] is not None]
-        hi = index_for(h["strain_raw"], obs, MIN_OBS_HUB)
-        hi["days_have"] = max(hi["days_have"], len(days_any))
+        hi = index_for(h["strain_raw"], obs, MIN_OBS_HUB, len(days_any))
         hub_idx[h["icao"]] = hi
         h["disruption_index"] = hi["value"]          # published index: None until live
     top_codes = [h["icao"] for h in snap["hubs"][:10]]

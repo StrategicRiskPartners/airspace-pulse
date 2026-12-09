@@ -387,7 +387,7 @@ def run(args):
         "airports": {c: [airports[c]["lat"], airports[c]["lon"]] for c in sorted({x for f in agg["flows"] for x in f[:2]} | {h["icao"] for h in agg["hubs"]})},
         "method": {"heat_grid_deg": GRID, "heat_min_aircraft": MIN_BIN, "flow_min_flights": MIN_BIN, "flow_window_hours": FLOW_HOURS,
                    "privacy": "Aggregates only. No call signs, registrations or flight identifiers. LADD-listed aircraft are removed before aggregation.",
-                   "disruption_index": "SRP Disruption Index (0-100): percentile of the current strain signal within the trailing 28 days of the same hub (or the nation). Strain signal = weighted blend of inbound ETA slippage share (>5 min), mean ETA slip, departure delay versus filed time, and cancellations. Published only after 7 days of history; shown as calibrating before that. Method: https://sriskpartners.com/airspace/#method"},
+                   "disruption_index": "SRP Disruption Index (0-100): percentile of the current strain signal within the trailing 28 days of the same hub (or the nation). Strain signal = weighted blend of inbound ETA slippage share (>5 min), mean ETA slip, departure delay versus filed time, and cancellations. Published only after 7 days of history and enough scored snapshots; until then it is reported as not yet published. Method: https://sriskpartners.com/airspace/#method"},
         "attribution": "Analysis by StrategicRisk Partners. Derived from licensed flight-position sources. Not for safety, law enforcement, judicial, or operational use. Not affiliated with or endorsed by any government agency.",
         "ladd_blocklist_entries": len(col.block),
         "errors": col.errors,

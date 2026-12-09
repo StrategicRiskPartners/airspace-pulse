@@ -10,15 +10,16 @@ Everything is computed from published aggregates only. No call signs, registrati
    National signal = traffic-weighted mean over hubs with a signal (minimum 5 hubs).
 2. **Index = percentile against its own history.** The current signal is ranked against all signals for
    the same hub (or the nation) in the trailing 28 days. Bands: Calm 0-69, Watch 70-89, Strained 90-100.
-3. **Calibration.** No value is published until there are 7 distinct days of history and at least 60 scored
-   snapshots for a hub (150 nationally). Before that, the page and brief show "calibrating, live after
-   7 days of history (day N of 7)". Values are never estimated or back-filled.
+3. **When a value is published.** Two separate gates: 7 distinct days of history, and enough snapshots that carried delay
+   signal (at least 60 scored snapshots for a hub, 150 nationally). The page and brief report which gate is still open:
+   "building history (N of 7 days)" or "not published yet" with the scored-snapshot count. Values are never estimated or
+   back-filled.
 4. **Today vs. typical.** Flights tracked, airborne aircraft, corridors shown and top-10 hub load are compared
    with the median of per-day medians at the same Central-time hour (+/-1 h) on prior days within the last
    28 days. Shown after 3 prior days; "baseline building" before.
 5. **History file.** `history.json` on the data branch: one compact aggregate row per snapshot
    (totals plus the top 25 hubs: airborne in/out and strain signal). Capped at 30 days, 2,400 rows and 2 MB.
-6. **Takeaways (fixed rules, ids published).** R1 national index band, or calibrating / no signal.
+6. **Takeaways (fixed rules, ids published).** R1 national index band, or building history / not yet published / no signal.
    R2 airborne vs. typical (<= -15% below, >= +10% above, otherwise in line), or building.
    R3 share of hub activity at the five busiest hubs. R4 major air-cargo gateways among the 15 busiest hubs
    (static list in code). R5 busiest corridor over 6 h. Descriptive, not forecasts or advice.

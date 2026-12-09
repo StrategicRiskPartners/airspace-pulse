@@ -44,17 +44,20 @@ def html_doc(s):
         nat_box = '<div class="idx"><b>%d</b><span>%s</span></div><p class="note">Percentile of the national strain signal within the trailing %d days.</p>' % (ni["value"], E(ni["band"]), a["history"]["lookback_days"])
     elif ni["status"] == "no_signal":
         nat_box = '<div class="cal"><b>No score this window</b><span>too few hubs reported delay signals</span></div>'
+    elif ni["status"] == "insufficient_signal":
+        nat_box = ('<div class="cal"><b>Not published yet</b><span>history is long enough (%d days) · waiting on delay signal: %d of %d scored snapshots</span></div>'
+                   '<p class="note">No index value is shown until enough snapshots carry delay signal. Values are never estimated or back-filled.</p>' % (ni["days_have"], ni["obs_have"], ni["obs_needed"]))
     else:
         dh = min(ni["days_have"], ni["days_needed"])
-        nat_box = ('<div class="cal"><b>Calibrating</b><span>live after %d days of history · day %d of %d</span>'
+        nat_box = ('<div class="cal"><b>Building history</b><span>%d of %d days collected</span>'
                    '<i><em style="width:%d%%"></em></i></div><p class="note">No index value is shown until the baseline exists. '
-                   'Values are never estimated or back-filled.</p>' % (ni["days_needed"], dh, ni["days_needed"], round(100 * dh / ni["days_needed"])))
+                   'Values are never estimated or back-filled.</p>' % (dh, ni["days_needed"], round(100 * dh / ni["days_needed"])))
     hub_rows = ""
     tmap = {t["icao"]: t for t in a["typical_hubs"]}
     for h in s["hubs"][:6]:
         hi = idx["hubs"].get(h["icao"], {}); t = tmap.get(h["icao"])
         typ = (fmt(t["typical"]) if t and t["status"] == "live" else '<span class="mut">building</span>') if t else '<span class="mut">–</span>'
-        iv = ("%d <small>%s</small>" % (hi["value"], E(hi["band"]))) if hi.get("status") == "live" else '<span class="mut">calibrating</span>'
+        iv = ("%d <small>%s</small>" % (hi["value"], E(hi["band"]))) if hi.get("status") == "live" else '<span class="mut">not scored</span>'
         hub_rows += "<tr><td><b>%s</b> <small>%s</small></td><td>%s</td><td>%s</td><td>%s</td></tr>" % (E(short(h["icao"])), E(h.get("city") or ""), fmt(h["traffic"]), typ, iv)
     cor = "".join('<li><b>%s → %s</b><span>%d</span></li>' % (E(short(o)), E(short(d)), n) for o, d, n in s.get("flows", [])[:6]) or '<li class="mut">No corridor met the 3-flight minimum.</li>'
     alt = s.get("altitude_bands", {}); at = sum(alt.values()) or 1

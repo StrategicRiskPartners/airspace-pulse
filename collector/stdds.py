@@ -12,6 +12,8 @@ def iso(t):
 def parse_status(raw):
     if isinstance(raw, str):
         raw = raw.encode("utf-8")
+    if isinstance(raw, (bytearray, memoryview)):
+        raw = bytes(raw)
     if not isinstance(raw, bytes) or not raw or len(raw) > 1048576:
         return None
     try:
@@ -33,13 +35,16 @@ class TerminalState:
         self.lock = threading.Lock()
         self.status = "not_configured"
         self.last_msg = None
+        self.received = 0
+        self.ack_errors = 0
         self.last_status = None
         self.normal = self.other = 0
         self.window_start = time.time()
     def ingest(self, raw, now=None):
-        now = time.time() if now is None else now
         kind = parse_status(raw)
         with self.lock:
+            now = time.time() if now is None else now
+            self.received += 1
             self.last_msg = now
             if kind:
                 self.last_status = now
@@ -56,6 +61,10 @@ def section(state, now):
     if state is None:
         return out
     with state.lock:
+        # Capture the STDDS cutoff under the same lock as its counters.
+        # The main flight snapshot can precede this independent feed cutoff.
+        now = max(now, state.last_msg or now)
+        out["as_of"] = iso(now)
         out["status"] = state.status
         if state.last_msg is not None:
             out["last_message_at"] = iso(state.last_msg)
@@ -99,7 +108,8 @@ def start(state, ca_path=None, log=print):
                     state.ingest(raw)
                     recv.ack(msg)
                 except Exception:
-                    pass
+                    with state.lock:
+                        state.ack_errors += 1
         ca = ca_path or ("/etc/ssl/certs" if os.path.isdir("/etc/ssl/certs") else None)
         tls = TLS.create().with_certificate_validation(True, validate_server_name=True, trust_store_file_path=ca)
         svc = (MessagingService.builder().from_properties({

@@ -1,0 +1,50 @@
+name: STDDS isolated live handover
+on:
+  push:
+    branches: ['test/stdds-live-handover-20261213']
+    paths: ['.github/workflows/stdds-live-handover.yml']
+permissions:
+  contents: read
+concurrency:
+  group: stdds-isolated-handover
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r collector/requirements.txt
+      - name: Test only STDDS, no publication
+        env:
+          SWIM_STDDS_USER: ${{ secrets.SWIM_STDDS_USER }}
+          SWIM_STDDS_QUEUE: ${{ secrets.SWIM_STDDS_QUEUE }}
+          SWIM_STDDS_PASSWORD: ${{ secrets.SWIM_STDDS_PASSWORD }}
+          SWIM_STDDS_HOST: tcps://ems1.swim.faa.gov:55443
+          SWIM_STDDS_VPN: STDDS
+          PYTHONPATH: collector
+        run: |
+          python - <<'PY'
+          import logging, time, stdds
+          logging.disable(logging.CRITICAL)
+          state = stdds.TerminalState()
+          stop = stdds.start(state)
+          try:
+              if state.status != "connected":
+                  raise SystemExit("STDDS connection not established; no retry")
+              time.sleep(45)
+              with state.lock:
+                  received, errors = state.received, state.ack_errors
+                  validated = state.normal + state.other
+              print(f"STDDS received={received}; validated_status_reports={validated}; processing_or_ack_errors={errors}")
+              if not received or errors:
+                  raise SystemExit("STDDS handover validation failed")
+              print("STDDS authenticated receipt verified; no data published")
+          finally:
+              stop()
+          PY

@@ -69,6 +69,11 @@ jobs:
           SWIM_TFMS_QUEUE: ${{ secrets.SWIM_TFMS_QUEUE }}
           SWIM_TFMS_HOST: tcps://ems2.swim.faa.gov:55443
           SWIM_TFMS_VPN: TFMS
+          SWIM_STDDS_PASSWORD: ${{ secrets.SWIM_STDDS_PASSWORD }}
+          SWIM_STDDS_USER: ${{ secrets.SWIM_STDDS_USER }}
+          SWIM_STDDS_QUEUE: ${{ secrets.SWIM_STDDS_QUEUE }}
+          SWIM_STDDS_HOST: tcps://ems1.swim.faa.gov:55443
+          SWIM_STDDS_VPN: STDDS
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           SRP_DATA_DIR: data

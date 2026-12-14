@@ -1,0 +1,16 @@
+name: STDDS offline checks
+on:
+  pull_request:
+    paths: ['collector/**', 'tests/**', '.github/workflows/stdds-ci.yml', '.github/workflows/collect.yml']
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r collector/requirements.txt
+      - run: python -m compileall -q collector
+      - run: python -m unittest discover -s tests

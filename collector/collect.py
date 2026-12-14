@@ -25,6 +25,11 @@ except Exception as _e:  # pragma: no cover
     flow = None
     print(f"flow layer disabled: {type(_e).__name__}", flush=True)
 FLOW = {"state": None, "stop": lambda: None}
+try:
+    import stdds
+except Exception:
+    stdds = None
+STDDS = {"state": None, "stop": lambda: None}
 
 DEF = {
     "SWIM_HOST": "tcps://ems1.swim.faa.gov:55443",
@@ -343,6 +348,10 @@ def build_snapshot(col, airports, state, t0, t1, args):
         "errors": col.errors,
     }
     snap["flow_programs"] = flow_section(t1, airports)
+    try:
+        snap["terminal_data"] = stdds.section(STDDS["state"], t1) if stdds else {"schema": "srp-terminal/1", "status": "unavailable"}
+    except Exception:
+        snap["terminal_data"] = {"schema": "srp-terminal/1", "status": "unavailable"}
     return snap
 
 
@@ -472,6 +481,12 @@ def run(args):
             FLOW["stop"] = flow.start(fs, ca_path=args.ca_path, log=lambda m: print(m, flush=True))
         except Exception as e:
             print(f"tfms: start skipped: {type(e).__name__}", flush=True)
+    if stdds is not None:
+        try:
+            STDDS["state"] = stdds.TerminalState()
+            STDDS["stop"] = stdds.start(STDDS["state"], ca_path=args.ca_path)
+        except Exception:
+            print("stdds: start skipped", flush=True)
     # ONE connection for the whole job. Each cycle is a back-to-back sampling window of --window seconds:
     # the window is closed, a fresh one opens immediately (no gap, nothing is dropped), and the closed one is scored.
     cycles = max(1, args.cycles)
@@ -494,6 +509,10 @@ def run(args):
             ctx["col"] = nxt                        # new window opens before the closed one is scored
         else:
             try:
+                STDDS["stop"]()
+            except Exception:
+                pass
+            try:
                 FLOW["stop"]()
             except Exception:
                 pass
@@ -510,6 +529,10 @@ def run(args):
             fails += 1
             print(f"cycle {i} failed: {type(e).__name__}: {e}", flush=True)
             if fails >= 3:
+                try:
+                    STDDS["stop"]()
+                except Exception:
+                    pass
                 try:
                     FLOW["stop"]()
                     recv.terminate(grace_period=5000); svc.disconnect()

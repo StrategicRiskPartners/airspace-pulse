@@ -1,5 +1,6 @@
 """Optional STDDS research feed; only verified TAStatus XML, no flight data retained."""
 import os
+import swim_compression  # SCDS Guideline v1.1 3.1.3: compression must stay enabled
 import time
 import threading
 from datetime import datetime, timezone
@@ -83,6 +84,8 @@ def start(state, ca_path=None, log=print):
         return lambda: None
     svc = recv = None
     def stop():
+        if svc is not None and state.status == "connected":
+            swim_compression.log_stats("stdds", svc, log)
         try:
             if recv is not None:
                 recv.terminate(grace_period=5000)
@@ -112,18 +115,19 @@ def start(state, ca_path=None, log=print):
                         state.ack_errors += 1
         ca = ca_path or ("/etc/ssl/certs" if os.path.isdir("/etc/ssl/certs") else None)
         tls = TLS.create().with_certificate_validation(True, validate_server_name=True, trust_store_file_path=ca)
-        svc = (MessagingService.builder().from_properties({
+        svc = swim_compression.apply(MessagingService.builder().from_properties({
             "solace.messaging.transport.host":os.environ.get("SWIM_STDDS_HOST","tcps://ems1.swim.faa.gov:55443"),
             "solace.messaging.service.vpn-name":os.environ.get("SWIM_STDDS_VPN","STDDS"),
             "solace.messaging.authentication.basic.username":user,
             "solace.messaging.authentication.basic.password":pw,
-        }).with_transport_security_strategy(tls).with_connection_retry_strategy(RetryStrategy.never_retry()).build())
+        }).with_transport_security_strategy(tls).with_connection_retry_strategy(RetryStrategy.never_retry())).build()
         svc.connect()
         recv = svc.create_persistent_message_receiver_builder().build(Queue.durable_exclusive_queue(queue))
         recv.start()
         recv.receive_async(Handler())
         state.status = "connected"
         log("stdds: consumer started")
+        swim_compression.log_connected("stdds", log)
     except Exception as e:
         state.status = "unavailable"
         log("stdds: connection failed ("+type(e).__name__+")")

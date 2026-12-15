@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from fixm_parse import parse_message  # noqa: E402
 import analysis  # noqa: E402
+import swim_compression  # noqa: E402  SCDS Guideline v1.1 3.1.3: compression must stay enabled
 import brief  # noqa: E402
 try:      # optional traffic-flow layer; a problem here must never stop the main collector
     import flow  # noqa: E402
@@ -454,12 +455,12 @@ def run(args):
 
     ca = args.ca_path or ("/etc/ssl/certs" if os.path.isdir("/etc/ssl/certs") else None)
     tls = TLS.create().with_certificate_validation(True, validate_server_name=True, trust_store_file_path=ca)
-    svc = (MessagingService.builder().from_properties({
+    svc = swim_compression.apply(MessagingService.builder().from_properties({
         "solace.messaging.transport.host": cfg["SWIM_HOST"],
         "solace.messaging.service.vpn-name": cfg["SWIM_VPN"],
         "solace.messaging.authentication.basic.username": cfg["SWIM_USER"],
         "solace.messaging.authentication.basic.password": pw,
-    }).with_transport_security_strategy(tls).with_connection_retry_strategy(RetryStrategy.never_retry()).build())
+    }).with_transport_security_strategy(tls).with_connection_retry_strategy(RetryStrategy.never_retry())).build()
     del pw
     try:
         svc.connect()
@@ -467,6 +468,8 @@ def run(args):
         msg = str(e).replace(os.environ["SWIM_SCDS_PASSWORD"], "***")
         print("CONNECT FAILED:", type(e).__name__, msg, flush=True)
         sys.exit(2)
+    print("sfdps: connected", flush=True)
+    swim_compression.log_connected("sfdps", lambda m: print(m, flush=True))
     recv = svc.create_persistent_message_receiver_builder().build(Queue.durable_exclusive_queue(cfg["SWIM_QUEUE"]))
     ctx["recv"] = recv
     ctx["col"].receiver = recv
@@ -516,6 +519,7 @@ def run(args):
                 FLOW["stop"]()
             except Exception:
                 pass
+            swim_compression.log_stats("sfdps", svc, lambda m: print(m, flush=True))
             try:
                 recv.terminate(grace_period=5000)
                 svc.disconnect()

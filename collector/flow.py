@@ -15,6 +15,7 @@ keeps running on its main feed and the section says so ("not_configured" / "unav
 One connection attempt per job, never retried (account-lockout safety).
 """
 import os, re, json, gzip, zlib, time, hashlib, threading, collections, datetime as dt
+import swim_compression  # SCDS Guideline v1.1 3.1.3: compression must stay enabled
 
 UTC = dt.timezone.utc
 STATE_VERSION = 1
@@ -608,12 +609,12 @@ def start(fs, ca_path=None, log=print):
     try:
         ca = ca_path or ("/etc/ssl/certs" if os.path.isdir("/etc/ssl/certs") else None)
         tls = TLS.create().with_certificate_validation(True, validate_server_name=True, trust_store_file_path=ca)
-        svc = (MessagingService.builder().from_properties({
+        svc = swim_compression.apply(MessagingService.builder().from_properties({
             "solace.messaging.transport.host": host,
             "solace.messaging.service.vpn-name": vpn,
             "solace.messaging.authentication.basic.username": user,
             "solace.messaging.authentication.basic.password": pw,
-        }).with_transport_security_strategy(tls).with_connection_retry_strategy(RetryStrategy.never_retry()).build())
+        }).with_transport_security_strategy(tls).with_connection_retry_strategy(RetryStrategy.never_retry())).build()
         svc.connect()
         recv = svc.create_persistent_message_receiver_builder().build(Queue.durable_exclusive_queue(queue))
         holder["recv"] = recv
@@ -628,8 +629,10 @@ def start(fs, ca_path=None, log=print):
     fs.status = "live"
     fs.connected_at = time.time()
     log("tfms: connected")
+    swim_compression.log_connected("tfms", log)
 
     def stop():
+        swim_compression.log_stats("tfms", svc, log)
         try:
             holder["recv"].terminate(grace_period=5000)
         except Exception:

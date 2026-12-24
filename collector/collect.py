@@ -394,11 +394,25 @@ def finish_cycle(col, airports, t0, t1, args, with_brief):
         except Exception as e:
             print(f"flow history skipped: {type(e).__name__}", flush=True)
     json.dump(snap, open(os.path.join(args.data_dir, "snapshot.json"), "w"), separators=(",", ":"), allow_nan=False)
+    brief_path = os.path.join(args.data_dir, "brief.pdf")
     if with_brief and not args.no_brief:
-        try:   # one-page SRP Airspace Brief PDF (headless Chrome); a failure never blocks the snapshot
-            brief.build(snap, os.path.join(args.data_dir, "brief.pdf"))
+        tmp_brief = brief_path + ".tmp"
+        try:   # one-page SRP Airspace Brief PDF (headless Chrome); never leave a stale PDF mismatched to snapshot_utc
+            brief.build(snap, tmp_brief)
+            os.replace(tmp_brief, brief_path)
         except Exception as e:
-            print(f"brief skipped: {type(e).__name__}: {e}", flush=True)
+            for p in (tmp_brief, brief_path):
+                if os.path.exists(p):
+                    try:
+                        os.remove(p)
+                    except OSError:
+                        pass
+            print(f"brief skipped (stale brief removed): {type(e).__name__}: {e}", flush=True)
+    elif args.no_brief and os.path.exists(brief_path):
+        try:
+            os.remove(brief_path)
+        except OSError:
+            pass
     ni = (snap.get("analysis", {}).get("index", {}) or {}).get("national", {}) or {}
     print(f"snapshot written: airborne={snap['national']['airborne']} hubs={len(snap['hubs'])} heat_cells={len(snap['heat'])} "
           f"msgs={col.msgs} ladd={len(col.block)} blocked={len(col.blocked_gufis)} window={snap['window']['seconds']}s "

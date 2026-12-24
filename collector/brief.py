@@ -58,8 +58,8 @@ def html_doc(s):
         hi = idx["hubs"].get(h["icao"], {}); t = tmap.get(h["icao"])
         typ = (fmt(t["typical"]) if t and t["status"] == "live" else '<span class="mut">building</span>') if t else '<span class="mut">–</span>'
         iv = ("%d <small>%s</small>" % (hi["value"], E(hi["band"]))) if hi.get("status") == "live" else '<span class="mut">not scored</span>'
-        hub_rows += "<tr><td><b>%s</b> <small>%s</small></td><td>%s</td><td>%s</td><td>%s</td></tr>" % (E(short(h["icao"])), E(h.get("city") or ""), fmt(h["traffic"]), typ, iv)
-    cor = "".join('<li><b>%s → %s</b><span>%d</span></li>' % (E(short(o)), E(short(d)), n) for o, d, n in s.get("flows", [])[:6]) or '<li class="mut">No corridor met the 3-flight minimum.</li>'
+        hub_rows += "<tr><td><b>%s</b> <small>%s · %s</small></td><td class='num'>%s</td><td class='num'>%s</td><td class='num'>%s</td></tr>" % (E(h["icao"]), E(short(h["icao"])), E(h.get("city") or ""), fmt(h["traffic"]), typ, iv)
+    cor = "".join('<li><b>%s → %s</b><span>%d</span></li>' % (E(o), E(d), n) for o, d, n in s.get("flows", [])[:6]) or '<li class="mut">No corridor met the 3-flight minimum.</li>'
     alt = s.get("altitude_bands", {}); at = sum(alt.values()) or 1
     alt_html = "".join('<li><span>%s</span><b>%d%%</b></li>' % (E(k), round(100 * alt.get(k, 0) / at)) for k in ("FL300+", "FL180-300", "10-18k ft", "<10k ft"))
     tk = "".join('<li>%s <small>%s</small></li>' % (E(t["text"]), E(t["rule"])) for t in a["takeaways"])
@@ -68,7 +68,7 @@ def html_doc(s):
     trows = "".join("<tr><td>%s</td><td><b>%s</b></td>%s</tr>" % (n, fmt(r["now"]), delta_cell(r)) for n, r in rows)
     busiest = s["hubs"][0] if s["hubs"] else None
     f = "file://" + os.path.join(A, "fonts")
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>SRP Airspace Brief | StrategicRisk Partners</title><style>
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>SRP Airspace Brief | {E(s["generated_at"])} | StrategicRisk Partners</title><style>
 @font-face{{font-family:'Montserrat';src:url('{f}/Montserrat-VariableFont_wght.ttf');font-weight:100 900}}
 @font-face{{font-family:'JetBrains Mono';src:url('{f}/JetBrainsMono-VariableFont_wght.ttf');font-weight:100 800}}
 @page{{size:Letter;margin:0}}*{{box-sizing:border-box}}
@@ -87,7 +87,7 @@ h1{{font-size:25pt;font-weight:800;margin:0;letter-spacing:-.01em;color:#020A18}
 .cols{{display:grid;grid-template-columns:1fr 2.15in;gap:13pt}}
 h2{{font-size:10.6pt;font-weight:800;margin:8pt 0 4pt;padding-left:6pt;border-left:3pt solid #00D4F0;color:#020A18}}
 table{{width:100%;border-collapse:collapse;font-size:7.8pt}}th{{text-align:left;font:600 5.9pt 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:#4A5A70;border-bottom:1px solid #C9D4E0;padding:3pt 4pt}}
-td{{padding:3.2pt 4pt;border-bottom:1px solid #E6EBF1}}td small{{color:#5A6A80;font-size:6.6pt}}.mut{{color:#7A889A;font-size:7pt}}.up{{color:#B26A00;font-weight:700}}.dn{{color:#0058C4;font-weight:700}}
+td{{padding:3pt 4pt;border-bottom:1px solid #E6EBF1}}td.num,th.num{{white-space:nowrap}}td small{{color:#5A6A80;font-size:6.6pt}}.mut{{color:#7A889A;font-size:7pt}}.up{{color:#B26A00;font-weight:700}}.dn{{color:#0058C4;font-weight:700}}
 .idx{{display:flex;align-items:baseline;gap:6pt}}.idx b{{font-size:22pt;font-weight:800}}.idx span{{font:700 8pt 'JetBrains Mono',monospace}}
 .cal{{border:1px dashed #9FB3C8;border-radius:4pt;padding:6pt 8pt;background:#F6F9FC}}.cal b{{display:block;font-size:10.5pt;font-weight:800;color:#020A18}}
 .cal span{{font:500 6.8pt 'JetBrains Mono',monospace;color:#4A5A70;letter-spacing:.04em}}.cal i{{display:block;height:3pt;background:#E1E8F0;border-radius:2pt;margin-top:5pt}}.cal em{{display:block;height:100%;background:linear-gradient(90deg,#00D4F0,#0072FF);border-radius:2pt}}
@@ -102,13 +102,13 @@ td{{padding:3.2pt 4pt;border-bottom:1px solid #E6EBF1}}td small{{color:#5A6A80;f
 <div class="hdr"><img src="{mark}" alt="SRP mark"><b>StrategicRisk Partners</b><span>SRP Airspace Brief</span></div>
 <p class="kick">SRP analysis · Airspace Brief</p>
 <h1>Airspace Brief</h1>
-<p class="sub">Snapshot {E(ct(s["generated_at"]))} · collection window {round(s["window"]["seconds"] / 60)} min · updated periodically; timing varies</p>
+<p class="sub">Snapshot {E(ct(s["generated_at"]))} ({E(s["generated_at"])}) · collection window {round(s["window"]["seconds"] / 60)} min · updated periodically; timing varies</p>
 <div class="bar"></div>
 <div class="kpis">
 <div class="kpi"><small>Flights tracked</small><b>{fmt(nat["flights_observed"])}</b><i>in the latest window</i></div>
 <div class="kpi"><small>Airborne in latest sample</small><b>{fmt(nat["airborne"])}</b><i>with a reported position</i></div>
 <div class="kpi"><small>Corridors</small><b>{len(s.get("flows", []))}</b><i>≥3 flights, last 6 h</i></div>
-<div class="kpi"><small>Busiest hub</small><b>{E(short(busiest["icao"])) if busiest else "–"}</b><i>{E(busiest["city"]) if busiest else ""} · {fmt(busiest["traffic"]) if busiest else ""} in/out</i></div>
+<div class="kpi"><small>Busiest hub</small><b>{E(busiest["icao"]) if busiest else "–"}</b><i>{E(short(busiest["icao"])) + " · " if busiest else ""}{E(busiest["city"]) if busiest else ""} · {fmt(busiest["traffic"]) if busiest else ""} in/out</i></div>
 </div>
 <div class="cols"><div>
 <h2>Today vs. typical</h2>
@@ -116,7 +116,8 @@ td{{padding:3.2pt 4pt;border-bottom:1px solid #E6EBF1}}td small{{color:#5A6A80;f
 <p class="note">Typical = median of the same Central-time hour (±1 h) on prior days, from the snapshot history. Shown after 3 prior days.</p>
 <h2>SRP Disruption Index · national</h2>{nat_box}
 <h2>Busiest hubs</h2>
-<table><tr><th>Hub</th><th>Airborne in/out</th><th>Typical</th><th>Index</th></tr>{hub_rows}</table>
+<table><tr><th>Hub</th><th class="num">Airborne in/out</th><th class="num">Typical</th><th class="num">Index</th></tr>{hub_rows}</table>
+<p class="note">Airborne in/out = inbound airborne + outbound airborne in this snapshot. 4-letter ICAO codes paired with 3-letter IATA codes.</p>
 </div><div class="side">
 <h3>Airborne, last 24 h</h3>{sp or '<p class="mut">Trend builds as snapshots accumulate.</p>'}
 <h3>Busiest corridors, 6 h</h3><ul>{cor}</ul>
@@ -127,7 +128,7 @@ td{{padding:3.2pt 4pt;border-bottom:1px solid #E6EBF1}}td small{{color:#5A6A80;f
 <h2>What this means for supply chains</h2>
 <ul class="tk">{tk}</ul>
 <div class="foot"><b>Analysis by StrategicRisk Partners.</b> Derived from licensed flight-position sources. Not for safety, law enforcement, judicial, or operational use. Aggregates only: no call signs, registrations or flight identifiers; corridors and cells under 3 aircraft are withheld; LADD-listed aircraft are removed before counting. Takeaways are selected by fixed published rules (rule ids shown), not written by hand or by a model. Provided as-is, without warranty of accuracy, completeness or timeliness. Not a substitute for official sources. Not endorsed by, affiliated with, or approved by the FAA or any other government agency. Method: sriskpartners.com/airspace/#method ({E(a["method"])}).
-<div class="ln"><span>SRP Airspace Brief · {E(ct(s["generated_at"]))}</span><span>sriskpartners.com/airspace</span></div></div>
+<div class="ln"><span>SRP Airspace Brief · {E(ct(s["generated_at"]))} · {E(s["generated_at"])}</span><span>sriskpartners.com/airspace</span></div></div>
 </div></body></html>"""
 
 

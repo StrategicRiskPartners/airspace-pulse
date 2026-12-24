@@ -1,6 +1,6 @@
 name: srp-airspace-collect
 # Collector: ONE long job (~5.5 h) keeps ONE connection to the SCDS queue and samples it in back-to-back
-# 10-minute windows. Every window is scored and appended to the capped history, so the Disruption Index gets
+# 4-minute windows. Every window is scored and appended to the capped history, so the Disruption Index gets
 # ~144 scored-capable snapshots a day instead of the ~3 a day that GitHub's throttled cron delivered. The data branch is
 # published every 20 min (two windows per commit, single orphan commit, force-pushed) and once more at the end.
 # When a job ends cleanly it starts the next one itself (workflow_dispatch); a 3-hourly cron is only a backstop.
@@ -54,7 +54,7 @@ jobs:
           # Passphrase on fd 0 so it is not on the process command line. Never echo it.
           printf '%s' "$LADD_PASSPHRASE" | gpg --batch --yes --quiet --pinentry-mode loopback             --passphrase-fd 0 --decrypt --output "$out" collector/ladd.gpg
           echo "LADD_BLOCKLIST_FILE=$out" >> "$GITHUB_ENV"
-      - name: Collect (single connection attempt, no retries; ~5.5 h of 10-minute windows)
+      - name: Collect (single connection attempt, no retries; ~5.5 h of 4-minute windows)
         id: collect
         env:
           SWIM_SCDS_PASSWORD: ${{ secrets.SWIM_SCDS_PASSWORD }}
@@ -78,8 +78,8 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           SRP_DATA_DIR: data
         run: |
-          python collector/collect.py --window 600 --cycles 36 --max-runtime 19800 \
-            --publish-every 2 --publish-cmd "bash collector/publish.sh" \
+          python collector/collect.py --window 240 --cycles 82 --max-runtime 19800 \
+            --publish-every 1 --publish-cmd "bash collector/publish.sh" \
             --data-dir data --state-file state/flights_state.json --flow-state-file state/flow_state.json
         # each window also updates data/history.json (capped rolling aggregate history); data/brief.pdf (one-page SRP
         # Airspace Brief, rendered with the runner's Google Chrome) is rebuilt at each publish. A PDF failure never blocks.
